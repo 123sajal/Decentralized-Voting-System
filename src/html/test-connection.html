@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Ganache Connection Test</title>
+</head>
+<body>
+    <h1>Ganache Connection Test</h1>
+    <button onclick="testGanache()">Test Ganache Connection</button>
+    <button onclick="testMetaMask()">Test MetaMask</button>
+    <button onclick="fixConnection()">Fix Connection</button>
+    <pre id="output"></pre>
+
+    <script>
+        const output = document.getElementById('output');
+
+        async function testGanache() {
+            output.textContent = 'Testing Ganache connection...\n';
+            try {
+                const response = await fetch('http://127.0.0.1:7545', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        jsonrpc: "2.0",
+                        method: "eth_blockNumber",
+                        params: [],
+                        id: 1
+                    })
+                });
+                const data = await response.json();
+                output.textContent += '✅ Ganache is accessible!\n';
+                output.textContent += 'Block Number: ' + parseInt(data.result, 16) + '\n';
+            } catch(err) {
+                output.textContent += '❌ Cannot connect to Ganache: ' + err.message + '\n';
+            }
+        }
+
+        async function testMetaMask() {
+            output.textContent = 'Testing MetaMask...\n';
+            try {
+                if (typeof window.ethereum === 'undefined') {
+                    output.textContent += '❌ MetaMask not installed\n';
+                    return;
+                }
+                
+                const chainId = await window.ethereum.request({ method: 'eth_chainId' });
+                output.textContent += 'Chain ID: ' + chainId + ' (should be 0x539 for Ganache)\n';
+                
+                if (chainId !== '0x539') {
+                    output.textContent += '⚠️ Wrong network! Switch to Localhost 7545\n';
+                } else {
+                    output.textContent += '✅ Correct network!\n';
+                }
+
+                const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+                output.textContent += 'Connected Account: ' + accounts[0] + '\n';
+                
+            } catch(err) {
+                output.textContent += '❌ MetaMask error: ' + err.message + '\n';
+            }
+        }
+
+        async function fixConnection() {
+            output.textContent = 'Attempting to fix connection...\n';
+            try {
+                // Request accounts to trigger MetaMask
+                await window.ethereum.request({ method: 'eth_requestAccounts' });
+                
+                // Check if on correct network
+                const chainId = await window.ethereum.request({ method: 'eth_chainId' });
+                
+                if (chainId !== '0x539') {
+                    output.textContent += 'Attempting to switch network...\n';
+                    try {
+                        await window.ethereum.request({
+                            method: 'wallet_switchEthereumChain',
+                            params: [{ chainId: '0x539' }],
+                        });
+                        output.textContent += '✅ Switched to Ganache network!\n';
+                    } catch (switchError) {
+                        // Network doesn't exist, add it
+                        if (switchError.code === 4902) {
+                            output.textContent += 'Network not found. Adding Ganache network...\n';
+                            try {
+                                await window.ethereum.request({
+                                    method: 'wallet_addEthereumChain',
+                                    params: [{
+                                        chainId: '0x539',
+                                        chainName: 'Ganache Local',
+                                        rpcUrls: ['http://127.0.0.1:7545'],
+                                        nativeCurrency: {
+                                            name: 'Ethereum',
+                                            symbol: 'ETH',
+                                            decimals: 18
+                                        }
+                                    }]
+                                });
+                                output.textContent += '✅ Network added and switched!\n';
+                            } catch (addError) {
+                                output.textContent += '❌ Failed to add network: ' + addError.message + '\n';
+                            }
+                        } else {
+                            output.textContent += '❌ Failed to switch: ' + switchError.message + '\n';
+                        }
+                    }
+                } else {
+                    output.textContent += '✅ Already on correct network!\n';
+                }
+                
+                output.textContent += '\n✅ Connection fixed! Refresh your voting app.\n';
+            } catch(err) {
+                output.textContent += '❌ Error: ' + err.message + '\n';
+            }
+        }
+    </script>
+</body>
+</html>
